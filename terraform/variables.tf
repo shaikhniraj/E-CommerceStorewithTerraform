@@ -1,7 +1,7 @@
 variable "my_ip" {
-  default = "106.213.84.32/32"
+  type = string
 }
 
 variable "dockerhub_user" {
-  
+  type = string
 }

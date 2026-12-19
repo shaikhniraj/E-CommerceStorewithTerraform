@@ -346,3 +346,139 @@ For support and questions:
 - **Admin Dashboard**: Administrative interface
 - **Analytics**: Order and user analytics
 - **Payment Integration**: Real payment gateway integration
+
+## Deployment of E-Commerce Microservice Application to AWS with Terraform and Docker
+
+### 1. Architecture
+
+```
+Browser → port 80 → nginx (frontend) → user-service    :3001 ┐
+                                     → product-service :3002 ├→ MongoDB :27017
+                                     → cart-service    :3003 │
+                                     → order-service   :3004 ┘
+```
+
+All six containers run on one EC2 instance (Ubuntu 22.04, t3.small) on a Docker network called `shop-net`. Terraform creates a VPC, public subnet, internet gateway, route table, security group and the instance.
+
+| Port | Open to |
+|---|---|
+| 80 | Everyone |
+| 22 | My IP address only |
+| 3001–3004 | Members of the same security group only |
+
+### 2. Prerequisites
+
+- AWS account with the AWS CLI configured
+- Terraform, Docker Desktop and a Docker Hub account
+- An EC2 key pair named `shop-key` in `us-east-1`
+
+### 3. Build and push the Docker images
+
+```powershell
+$me = "shaikhniraj"
+foreach ($s in "user-service","product-service","cart-service","order-service") { docker build -t "$me/${s}:v1" ".\backend\$s"; docker push "$me/${s}:v1" }
+docker build -t "$me/frontend:v1" .\frontend
+docker push "$me/frontend:v1"
+```
+
+### 4. Deploy with Terraform
+
+Create `terraform/terraform.tfvars`:
+
+```hcl
+my_ip          = "YOUR_PUBLIC_IP/32"
+dockerhub_user = "shaikhniraj"
+```
+
+```powershell
+terraform -chdir=terraform init
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+```
+
+The `user_data.sh` script installs Docker, pulls the images and starts the containers. The `api_url` output shows the application address.
+
+### 5. Verify the deployment
+
+- Open the `api_url` address to see the shop
+- Open `/api/products` on the same address to check the backend
+- On the server, run `sudo docker ps` to see all six containers
+
+#### Deployment
+
+**Terraform resources and output**
+
+![Terraform resources and output](screenshots/apply.png)
+
+**EC2 instance and security group**
+
+![EC2 instance and security group](screenshots/aws.png)
+
+**Running containers**
+
+![Running containers](screenshots/containers.png)
+
+**Docker Hub repositories**
+
+![Docker Hub repositories](screenshots/dockerhub.png)
+
+#### Application
+
+**Home page**
+
+![Home page](screenshots/app.png)
+
+**Products page before adding data**
+
+![Products page before adding data](screenshots/products.png)
+
+**Products API response before adding data**
+
+![Products API response before adding data](screenshots/api.png)
+
+#### Logged-in user
+
+**Home page after login**
+
+![Home page after login](screenshots/logged-in-home.jpg)
+
+**Profile**
+
+![Profile](screenshots/profile.jpg)
+
+**Empty cart**
+
+![Empty cart](screenshots/cart.jpg)
+
+**Orders**
+
+![Orders](screenshots/orders.jpg)
+
+**Product listed**
+
+![Product listed](screenshots/product-listed.jpg)
+
+**Cart with an item**
+
+![Cart with an item](screenshots/cart-with-item.jpg)
+
+**Checkout form**
+
+![Checkout form](screenshots/checkout.jpg)
+
+### 6. Clean up
+
+```powershell
+terraform -chdir=terraform destroy
+```
+
+### 7. Limitations
+
+- HTTP only, with no TLS
+- A single server, so no high availability
+- MongoDB data is lost when the server is destroyed
+
+### 8. Known application issues (not deployment related)
+
+- Placing an order fails with "Server error". In `order-service/models/Order.js`, the order number and item totals are set after Mongoose has already checked for them.
+- Products and categories can be created without logging in.
