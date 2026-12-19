@@ -59,6 +59,13 @@ All six containers run on one EC2 instance (Ubuntu 22.04, t3.small) on a Docker 
 - Terraform, Docker Desktop and a Docker Hub account
 - An EC2 key pair named `shop-key` in `us-east-1`
 
+Create the key pair once. It is saved outside the repository:
+
+```powershell
+New-Item -ItemType Directory -Force -Path "$HOME\.ssh"
+aws ec2 create-key-pair --region us-east-1 --key-name shop-key --query KeyMaterial --output text | Out-File -Encoding ascii "$HOME\.ssh\shop-key.pem"
+```
+
 ## 4. Build and push the Docker images
 
 ```powershell
@@ -76,6 +83,36 @@ docker push shaikhniraj/order-service:v1
 
 docker build -t shaikhniraj/frontend:v1 .\frontend
 docker push shaikhniraj/frontend:v1
+```
+
+### Test locally before deploying
+
+The pushed images can be run together on one Docker network:
+
+```powershell
+docker network create shop-net
+docker run -d --name mongo --network shop-net mongo:7
+docker run -d --name user-service --network shop-net -e MONGODB_URI=mongodb://mongo:27017/ecommerce_users -e JWT_SECRET=local-test-only shaikhniraj/user-service:v1
+docker run -d --name product-service --network shop-net -e MONGODB_URI=mongodb://mongo:27017/ecommerce_products shaikhniraj/product-service:v1
+docker run -d --name cart-service --network shop-net -e MONGODB_URI=mongodb://mongo:27017/ecommerce_carts -e PRODUCT_SERVICE_URL=http://product-service:3002 shaikhniraj/cart-service:v1
+docker run -d --name order-service --network shop-net -e MONGODB_URI=mongodb://mongo:27017/ecommerce_orders -e CART_SERVICE_URL=http://cart-service:3003 -e PRODUCT_SERVICE_URL=http://product-service:3002 -e USER_SERVICE_URL=http://user-service:3001 shaikhniraj/order-service:v1
+docker run -d --name frontend --network shop-net -p 8080:80 shaikhniraj/frontend:v1
+docker ps
+```
+
+Open `http://localhost:8080` for the application and `http://localhost:8080/api/products` for a backend response.
+
+Result of the local test:
+
+![Containers running locally](screenshots/local-containers.png)
+
+![Application on localhost](screenshots/local-app.png)
+
+Remove the test containers afterwards:
+
+```powershell
+docker rm -f frontend order-service cart-service product-service user-service mongo
+docker network rm shop-net
 ```
 
 ## 5. Deploy with Terraform
