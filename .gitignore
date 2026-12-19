@@ -205,3 +205,13 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Terraform
+#  Terraform specific template is maintained in a separate Terraform.gitignore that can
+node_modules/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.pem 
+
